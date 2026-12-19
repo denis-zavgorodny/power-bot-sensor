@@ -1,0 +1,6 @@
+# PlatformIO
+.pio/
+.vscode/
+
+# Wi-Fi credentials, server URL, API key and OTA password. Never commit.
+include/secrets.h
