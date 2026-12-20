@@ -2,7 +2,7 @@
 //
 // The board runs from the router's UPS, so it keeps working during an outage.
 // A 5 V charger in an ordinary (non-UPS) socket feeds MAINS_PIN through a
-// 10k/20k divider: HIGH means the mains is on.
+// 5 V -> 3.3 V converter: HIGH means the mains is on.
 //
 // The state goes to POST /sensor as {"mains": true|false, "source": "..."}
 // at once when it changes and every HEARTBEAT_INTERVAL_MS. The server treats
@@ -65,11 +65,31 @@ void logLine(const char* format, ...) {
 void startOta() {
     ArduinoOTA.setHostname(DEVICE_NAME);
     ArduinoOTA.setPassword(OTA_PASSWORD);
-    ArduinoOTA.onStart([]() { logLine("OTA update started"); });
+    // The device gives up when no data arrives for this long (3 retries each).
+    // The default 1 s is too short for a Wi-Fi link with power save on.
+    ArduinoOTA.setTimeout(OTA_CHUNK_TIMEOUT_MS);
+    ArduinoOTA.onStart([]() {
+        // Modem sleep delays incoming packets by up to a beacon interval and
+        // breaks uploads part-way. Turn it off for the upload only.
+        WiFi.setSleep(false);
+        logLine("OTA update started");
+    });
     // Writing the new firmware takes a while; keep the watchdog quiet.
-    ArduinoOTA.onProgress([](unsigned int, unsigned int) { esp_task_wdt_reset(); });
+    ArduinoOTA.onProgress([](unsigned int done, unsigned int total) {
+        esp_task_wdt_reset();
+        static unsigned lastTenth = 0;
+        const unsigned tenth = total ? done * 10u / total : 0;
+        if (tenth != lastTenth) {
+            lastTenth = tenth;
+            logLine("OTA %u%%", tenth * 10u);
+        }
+    });
     ArduinoOTA.onEnd([]() { logLine("OTA update finished, restarting"); });
-    ArduinoOTA.onError([](ota_error_t error) { logLine("OTA error %u", static_cast<unsigned>(error)); });
+    ArduinoOTA.onError([](ota_error_t error) {
+        WiFi.setSleep(true);
+        logLine("OTA error %u (0 auth, 1 begin, 2 connect, 3 receive, 4 end)",
+                static_cast<unsigned>(error));
+    });
     ArduinoOTA.begin();
     otaStarted = true;
     logLine("OTA ready at %s.local", DEVICE_NAME);
@@ -156,7 +176,7 @@ void updateLed(uint32_t now) {
 void setup() {
     Serial.begin(115200);
     pinMode(LED_PIN, OUTPUT);
-    pinMode(MAINS_PIN, INPUT);  // the divider's 20k resistor pulls it low
+    pinMode(MAINS_PIN, MAINS_PIN_PULLDOWN ? INPUT_PULLDOWN : INPUT);
 
     esp_task_wdt_init(WATCHDOG_TIMEOUT_S, true);
     esp_task_wdt_add(nullptr);
