@@ -13,6 +13,7 @@
 #include <HTTPClient.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include <esp_ota_ops.h>
 #include <esp_task_wdt.h>
 
 #include <cstdarg>
@@ -186,7 +187,11 @@ void setup() {
     scheduler.begin(now);
     lastSampleMs = now;
     wifiLostSinceMs = now;
-    logLine("Started, mains %s", mains.state() ? "on" : "off");
+    // The build time and the app partition show which firmware is running:
+    // each successful OTA update switches between app0 and app1.
+    const esp_partition_t *running = esp_ota_get_running_partition();
+    logLine("Started, built %s %s, partition %s, mains %s", __DATE__, __TIME__,
+            running ? running->label : "?", mains.state() ? "on" : "off");
 
     // Core 2.0.x applies the hostname only if it is set before WiFi.mode().
     WiFi.setHostname(DEVICE_NAME);
