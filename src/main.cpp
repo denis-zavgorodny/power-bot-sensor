@@ -21,12 +21,18 @@
 #include "Debouncer.h"
 #include "ReportScheduler.h"
 #include "config.h"
-#include "root_ca.h"
 
+#ifdef BENCH_BUILD
+// The virtual test bench (pio env "bench", tests in e2e/): its Wi-Fi, its test
+// CA and a fake server. The real secrets are never part of this build.
+#include "bench_config.h"
+#else
+#include "root_ca.h"
 #if !__has_include("secrets.h")
 #error "include/secrets.h is missing: copy include/secrets.example.h to include/secrets.h and fill it in"
 #endif
 #include "secrets.h"
+#endif
 
 namespace {
 

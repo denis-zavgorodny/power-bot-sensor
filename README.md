@@ -119,6 +119,32 @@ the Command Line Tools SDK does not match the compiler; point it at Xcode's SDK:
 SDKROOT=$(xcrun --sdk macosx --show-sdk-path) pio test -e native
 ```
 
+### End-to-end tests on a virtual bench
+
+`e2e/` tests the whole firmware with [esp-test-bench](https://github.com/denis-zavgorodny/esp-test-bench):
+the bench build (`pio` env `bench`) runs in an ESP32 emulator, the test drives
+GPIO27 as the mains input, watches the LED and plays the `/sensor` server, all
+on emulated time. They check that the state is reported with the API key after
+start, that an outage is reported once it has lasted 2 s and a shorter dip is
+not, that power coming back is reported, the 30 s heartbeat, the 2-4-8 s
+retries, and the LED.
+
+The bench build never contains `include/secrets.h` or the real server's
+address: [include/bench_config.h](include/bench_config.h) gives it the bench's
+Wi-Fi, a test CA and a fake server at `10.0.2.1`.
+
+Needs Python 3.10+, Node.js 22.18+ and PlatformIO:
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r e2e/requirements.txt
+.venv/bin/pytest e2e
+```
+
+The first run builds the firmware and downloads the emulator; the seven tests
+take about a minute and a half. A failing test prints a timeline of what the
+firmware did and leaves its recording in `.esp-test-bench/reports/`.
+
 ## Checking it end to end
 
 1. Unplug the charger: within ~2 s the log shows `Mains off` and `POST /sensor ... -> 200`;
