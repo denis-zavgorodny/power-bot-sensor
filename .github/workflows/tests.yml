@@ -1,0 +1,58 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: e2e/requirements.txt
+
+      # The bench host of esp-test-bench runs in Node.js.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # The ESP32 toolchain and the emulator are large and pinned: keep them between runs.
+      - name: Cache PlatformIO and the emulator
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/esp-test-bench
+          key: tools-${{ runner.os }}-${{ hashFiles('platformio.ini', 'e2e/requirements.txt') }}
+          restore-keys: tools-${{ runner.os }}-
+
+      - name: Install
+        run: python -m pip install platformio -r e2e/requirements.txt
+
+      - name: Unit tests (lib/, on this machine)
+        run: pio test -e native
+
+      - name: End-to-end tests (the whole firmware on the virtual bench)
+        run: python -m pytest e2e -v --junitxml=e2e-junit.xml
+
+      - name: Failure reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-reports
+          path: |
+            .esp-test-bench/reports/
+            e2e-junit.xml
+          if-no-files-found: ignore

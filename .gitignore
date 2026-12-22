@@ -4,3 +4,8 @@
 
 # Wi-Fi credentials, server URL, API key and OTA password. Never commit.
 include/secrets.h
+
+# End-to-end tests: the bench's generated test CA and keys, and the virtual environment.
+.esp-test-bench/
+.venv/
+__pycache__/
