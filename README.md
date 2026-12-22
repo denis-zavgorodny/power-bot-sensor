@@ -127,7 +127,8 @@ GPIO27 as the mains input, watches the LED and plays the `/sensor` server, all
 on emulated time. They check that the state is reported with the API key after
 start, that an outage is reported once it has lasted 2 s and a shorter dip is
 not, that power coming back is reported, the 30 s heartbeat, the 2-4-8 s
-retries, and the LED.
+retries, and the LED: on, a short blink every 2 s with the mains off, and a
+slow blink while reports fail.
 
 The bench build never contains `include/secrets.h` or the real server's
 address: [include/bench_config.h](include/bench_config.h) gives it the bench's
@@ -141,8 +142,8 @@ python3 -m venv .venv
 .venv/bin/pytest e2e
 ```
 
-The first run builds the firmware and downloads the emulator; the seven tests
-take about a minute and a half. A failing test prints a timeline of what the
+The first run builds the firmware and downloads the emulator; the nine tests
+take about two minutes. A failing test prints a timeline of what the
 firmware did and leaves its recording in `.esp-test-bench/reports/`.
 
 ## Checking it end to end
