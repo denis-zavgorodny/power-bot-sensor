@@ -9,8 +9,9 @@ That lets the server tell "no power" from "no internet": an explicit
 
 ## How it works
 
-- A 5 V phone charger plugged into an ordinary socket (**not** the UPS) feeds
-  GPIO27 through a 5 V → 3.3 V converter. Voltage on the pin = mains is on.
+- A 5 V phone charger plugged into an ordinary socket (**not** the UPS) lights
+  an optocoupler, which connects GPIO27 to the board's 3V3. Voltage on the pin =
+  mains is on.
 - The input is sampled every 100 ms; a new level must hold for 2 s to count.
 - The state is sent to `POST /sensor` at once when it changes and every 30 s:
 
@@ -32,30 +33,46 @@ That lets the server tell "no power" from "no internet": an explicit
 ## Hardware
 
 - ESP32 DevKit V1 (ESP32-WROOM-32, 30 pins)
-- A 5 V → 3.3 V converter module (DC-DC or an AMS1117-3.3 board)
+- A PC817 optocoupler (PC817C, EL817 or LTV-817), DIP-4
+- A resistor for the optocoupler's LED, 1–2.2 kΩ (for example two 2.1–2.2 kΩ in parallel)
+- Optional: a 2.2–10 kΩ pull-down for D27 and a 10 µF capacitor for EN
 - An old 5 V USB charger and a USB breakout or a cut cable
 - Power for the board from the router's UPS (USB 5 V, or 12 V through a 5 V buck converter)
 
 ### Wiring
 
-On the DevKit V1 both pins are on the VIN row: counting from the USB end,
-GND is the 2nd pin and D27 the 6th.
+On the DevKit V1, D27 is on the VIN row: counting from the USB end, GND is
+the 2nd pin and D27 the 6th. 3V3 is the 1st pin of the other row.
+
+PC817 pins, seen from the top: 1 (anode, marked with a dot) and 2 (cathode)
+on one side, 3 (emitter) and 4 (collector) on the other, 4 opposite 1.
 
 ```
-Charger +5V ──── IN+ [5V → 3.3V] OUT+ ──── D27 (GPIO27)
-Charger GND ──── IN−              OUT− ──── GND (ESP32)
+Charger +5V ──[1–2.2 kΩ]── 1 anode       4 collector ──── 3V3 (ESP32)
+Charger GND ────────────── 2 cathode     3 emitter   ──── D27 (GPIO27)
+
+Optional:  D27 ──[2.2–10 kΩ]── GND (ESP32)      EN (+) ──[10 µF]── GND (ESP32)
 ```
 
-- Measure the converter's output before connecting it: it must be 3.2–3.4 V.
-  Adjustable modules (MP1584, LM2596) do not come set to 3.3 V. The ESP32 pins take
-  at most 3.6 V; never connect 5 V to a GPIO.
-- The converter's ground must be joined to the ESP32's GND.
+- **Never join the charger's GND to the ESP32's GND.** The whole point is that
+  the charger has no electrical connection to the board.
+- Why not a plain 5 V → 3.3 V converter into D27: when the mains comes back
+  before the UPS output, the converter back-powers the unpowered chip through
+  the pin's protection diode (~2.7 V on the chip's supply), and the chip then
+  misses its power-on reset and hangs until EN is pressed.
 - The firmware enables the pin's internal pull-down (`MAINS_PIN_PULLDOWN` in
-  [include/config.h](include/config.h)), so the pin drops to LOW within the 2 s
-  debounce after an outage instead of holding on the capacitors' charge.
+  [include/config.h](include/config.h)): when the optocoupler is dark, it pulls
+  the pin to LOW. The optional external pull-down only helps on long wires.
+- The 10 µF capacitor on EN (plus to EN, the striped minus to GND) delays the
+  chip's start by ~0.1 s after power-up, so a slowly rising UPS output still
+  gives a clean reset.
+- Check before connecting the board: with 5 V on the input, a multimeter in
+  diode mode (red on 4, black on 3) shows ~0.1 V; without it, OL.
 
-A 10k/20k resistor divider (charger +5V → 10k → D27 → 20k → GND) works too;
-then set `MAINS_PIN_PULLDOWN` to `false`.
+A 5 V relay module works the same way: charger on VCC/GND with IN tied to the
+charger's GND (low-level trigger), COM to 3V3, NO to D27, and a 2.2 kΩ
+pull-down on D27 so the contacts carry ~1.5 mA. A drawing of both is in
+[docs/mains-relay-wiring.html](docs/mains-relay-wiring.html).
 
 ### LED (GPIO2)
 

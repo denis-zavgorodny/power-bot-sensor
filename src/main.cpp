@@ -1,8 +1,8 @@
 // Power sensor: reports whether the mains voltage is present.
 //
 // The board runs from the router's UPS, so it keeps working during an outage.
-// A 5 V charger in an ordinary (non-UPS) socket feeds MAINS_PIN through a
-// 5 V -> 3.3 V converter: HIGH means the mains is on.
+// A 5 V charger in an ordinary (non-UPS) socket lights a PC817 optocoupler,
+// which connects MAINS_PIN to the board's own 3V3: HIGH means the mains is on.
 //
 // The state goes to POST /sensor as {"mains": true|false, "source": "..."}
 // at once when it changes and every HEARTBEAT_INTERVAL_MS. The server treats
