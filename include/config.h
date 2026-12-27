@@ -8,17 +8,19 @@
 // (power-sensor.local).
 #define DEVICE_NAME "power-sensor"
 
-// Mains detection: a 5 V phone charger plugged into a socket WITHOUT the UPS,
-// followed by a 5 V -> 3.3 V converter, gives 3.3 V on this pin while the
-// mains is on. GPIO27 is a plain input that does not affect booting
-// (unlike 0, 2, 5, 12, 15).
+// Mains detection: a 5 V phone charger plugged into a socket WITHOUT the UPS
+// lights the LED of a PC817 optocoupler; its transistor (collector on 3V3,
+// emitter on this pin) then gives ~3.1 V here while the mains is on. The
+// charger has no electrical connection to the board, so it cannot back-power
+// a board whose own supply is off. GPIO27 is a plain input that does not
+// affect booting (unlike 0, 2, 5, 12, 15).
 static const uint8_t MAINS_PIN = 27;
 
-// Enables the internal pull-down (~45 kΩ) on MAINS_PIN, so the pin drops to LOW
-// quickly after an outage, while the charger's and converter's capacitors are
-// still discharging, and never floats if the wire comes off. Keep it on with a
-// converter. With a 10k/20k resistor divider instead, set it to false: the
-// pull-down in parallel with 20k would pull the level down to ~2.9 V.
+// Enables the internal pull-down (~45 kΩ) on MAINS_PIN. The optocoupler only
+// connects the pin to 3V3; when it is dark, this pull-down is what brings the
+// pin to LOW, and it keeps the pin from floating if a wire comes off. Keep it
+// on. An external 2.2-10 kΩ pull-down next to it is optional (it helps against
+// noise on long wires); the two in parallel are fine.
 static const bool MAINS_PIN_PULLDOWN = true;
 
 // OTA: how long the board waits for the next chunk of an upload before it

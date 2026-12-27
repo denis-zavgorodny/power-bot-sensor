@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Датчик світла: реле або оптопара</title>
+<meta name="claude:search" content="Поточна схема і дві нові схеми підключення датчика наявності мережі до ESP32 для порівняння: поточна без розв'язки, через модуль реле на 5 В і через оптопару PC817C. Зарядка з розетки без UPS керує реле або світлодіодом оптопари, а на пін D27 приходить 3,3 В від самої плати. Розпіновка ESP32 DevKit V1, схеми з таблицями з'єднань, поясненнями, кроками перевірки та списком деталей.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1416);--ink:light-dark(#15191c,#e8ecee);--mute:light-dark(#5b646b,#9aa5ad);--line:light-dark(#d9dee2,#2a3338);--panel:light-dark(#f2f5f7,#172024);--hot:light-dark(#c8371a,#ff7a5c);--esp:light-dark(#1763ad,#6fb2ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin-inline:auto}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 14px;font-weight:700}
+h2{font-size:22px;line-height:1.2;margin:0 0 12px}
+p{margin:0 0 12px;max-width:70ch}
+.lead{font-size:17px;color:var(--ink)}
+.date{color:var(--mute);font-size:14px}
+figure{margin:0;background:var(--panel);border-radius:14px;padding:clamp(12px,2vw,28px)}
+.scroll{overflow-x:auto}
+svg{display:block;width:100%;min-width:640px;height:auto;font-family:"IBM Plex Sans",system-ui,sans-serif}
+figcaption{color:var(--mute);font-size:14px;margin-top:10px;max-width:none}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:clamp(20px,3vw,40px)}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:start;padding:8px 10px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--mute);font-weight:600}
+code,.pin{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:.92em}
+.hot{color:var(--hot);font-weight:600}.esp{color:var(--esp);font-weight:600}
+ul,ol{margin:0;padding-inline-start:1.2em}
+li{margin-bottom:8px;max-width:70ch}
+nav{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:999px;text-decoration:none;font-weight:600}
+h2.big{font-size:clamp(26px,3.4vw,34px);margin-bottom:8px}
+.warn{border-inline-start:4px solid var(--hot);padding:10px 14px;background:var(--panel);border-radius:0 10px 10px 0;margin-bottom:16px}
+a{color:var(--esp)}
+@media(max-width:600px){table{font-size:14px}}
+</style>
+</head>
+<body>
+
+<header class="band"><div class="wrap">
+<h1>Датчик світла: реле або оптопара</h1>
+<p class="lead">Зарядка в розетці без UPS керує реле або оптопарою, а на D27 приходить 3,3 В від самої плати. Між зарядкою та ESP немає жодного дроту, тож вимкнений чип більше нічим не підживлюється через пін, і після повернення світла він стартує чисто.</p>
+<div class="warn"><strong>В обох варіантах GND зарядки і GND ESP не з'єднувати.</strong> Прошивку міняти не треба: HIGH на D27 означає «світло є», як і зараз (<code>MAINS_PIN = 27</code>, <code>MAINS_PIN_PULLDOWN = true</code>).</div>
+<p class="date">Схеми від 24.12.2026.</p>
+<nav><a href="#piny">Піни на платі</a><a href="#zaraz">Зараз: без розв'язки</a><a href="#rele">Варіант 1: реле</a><a href="#optopara">Варіант 2: оптопара PC817C</a></nav>
+</div></header>
+
+<section class="band" style="padding-top:0" id="piny"><div class="wrap">
+<h2 class="big">Піни на платі</h2>
+<p>ESP32 DevKit V1 на 30 пінів, вигляд зверху, антеною вгору, USB унизу. Виділено піни, які потрібні для оптопари. Перед пайкою звірте з написами на самій платі: у деяких клонах ряди бувають дзеркальні.</p>
+<figure>
+<div class="scroll">
+<svg viewBox="0 0 720 690" role="img" aria-label="Розпіновка ESP32 DevKit V1: лівий ряд згори вниз EN, VP, VN, D34, D35, D32, D33, D25, D26, D27, D14, D12, D13, GND, VIN; правий ряд D23, D22, TX0, RX0, D21, D19, D18, D5, TX2, RX2, D4, D2, D15, GND, 3V3. Для оптопари: емітер на D27, колектор на 3V3; pull-down на GND; конденсатор на EN.">
+  <rect x="240" y="40" width="240" height="610" rx="12" fill="var(--panel)" stroke="var(--ink)" stroke-width="2"/>
+  <rect x="322" y="52" width="76" height="70" rx="4" fill="none" stroke="var(--mute)" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="360" y="92" text-anchor="middle" font-size="12" fill="var(--mute)">антена</text>
+  <rect x="322" y="126" width="76" height="200" rx="4" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/>
+  <text x="360" y="222" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink)">ESP32</text>
+  <text x="360" y="240" text-anchor="middle" font-size="11" fill="var(--mute)">WROOM</text>
+  <rect x="318" y="610" width="84" height="56" rx="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="360" y="644" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink)">USB</text>
+  <rect x="324" y="540" width="32" height="22" rx="3" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/>
+  <text x="340" y="578" text-anchor="middle" font-size="11" fill="var(--mute)">EN</text>
+  <rect x="364" y="540" width="32" height="22" rx="3" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/>
+  <text x="380" y="578" text-anchor="middle" font-size="11" fill="var(--mute)">BOOT</text>
+  <circle cx="262" cy="170" r="9" fill="var(--ink)"/>
+  <text x="280" y="175" text-anchor="start" font-size="13" font-weight="700" font-family="IBM Plex Mono, monospace" fill="var(--ink)">EN</text>
+  <line x1="248" y1="170" x2="234" y2="170" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="228" y="175" text-anchor="end" font-size="13" fill="var(--ink)">конденсатор «+» (за бажанням)</text>
+  <circle cx="458" cy="170" r="6" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <text x="440" y="174" text-anchor="end" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--mute)">D23</text>
+  <circle cx="262" cy="200" r="6" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <text x="280" y="204" text-anchor="start" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--mute)">VP</text>
+  <circle cx="458" cy="200" r="6" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <text x="440" y="204" text-anchor="end" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--mute)">D22</text>
+  <circle cx="262" cy="230" r="6" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <text x="280" y="234" text-anchor="start" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--mute)">VN</text>
+  <circle cx="458" cy="230" r="6" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <text x="440" y="234" text-anchor="end" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--mute)">TX0</text>
+  <circle cx="262" cy="260" r="6" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <text x="280" y="264" text-anchor="start" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--mute)">D34</text>
+  <circle cx="458" cy="260" r="6" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <text x="440" y="264" text-anchor="end" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--mute)">RX0</text>
+  <circle cx="262" cy="290" r="6" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <text x="280" y="294" text-anchor="start" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--mute)">D35</text>
+  <circle cx="458" cy="290" r="6" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <text x="440" y="294" text-anchor="end" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--mute)">D21</text>
+  <circle cx="262" cy="320" r="6" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <text x="280" y="324" text-anchor="start" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--mute)">D32</text>
+  <circle cx="458" cy="320" r="6" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <text x="440" y="324" text-anchor="end" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--mute)">D19</text>
+  <circle cx="262" cy="350" r="6" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <text x="280" y="354" text-anchor="start" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--mute)">D33</text>
+  <circle cx="458" cy="350" r="6" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <text x="440" y="354" text-anchor="end" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--mute)">D18</text>
+  <circle cx="262" cy="380" r="6" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <text x="280" y="384" text-anchor="start" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--mute)">D25</text>
+  <circle cx="458" cy="380" r="6" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <text x="440" y="384" text-anchor="end" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--mute)">D5</text>
+  <circle cx="262" cy="410" r="6" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <text x="280" y="414" text-anchor="start" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--mute)">D26</text>
+  <circle cx="458" cy="410" r="6" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <text x="440" y="414" text-anchor="end" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--mute)">TX2</text>
+  <circle cx="262" cy="440" r="9" fill="var(--esp)"/>
+  <text x="280" y="445" text-anchor="start" font-size="13" font-weight="700" font-family="IBM Plex Mono, monospace" fill="var(--esp)">D27</text>
+  <line x1="248" y1="440" x2="234" y2="440" stroke="var(--esp)" stroke-width="1.5"/>
+  <text x="228" y="445" text-anchor="end" font-size="13" fill="var(--esp)">емітер оптопари, вивід 3</text>
+  <circle cx="458" cy="440" r="6" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <text x="440" y="444" text-anchor="end" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--mute)">RX2</text>
+  <circle cx="262" cy="470" r="6" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <text x="280" y="474" text-anchor="start" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--mute)">D14</text>
+  <circle cx="458" cy="470" r="6" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <text x="440" y="474" text-anchor="end" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--mute)">D4</text>
+  <circle cx="262" cy="500" r="6" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <text x="280" y="504" text-anchor="start" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--mute)">D12</text>
+  <circle cx="458" cy="500" r="6" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <text x="440" y="504" text-anchor="end" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--mute)">D2</text>
+  <circle cx="262" cy="530" r="6" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <text x="280" y="534" text-anchor="start" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--mute)">D13</text>
+  <circle cx="458" cy="530" r="6" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <text x="440" y="534" text-anchor="end" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--mute)">D15</text>
+  <circle cx="262" cy="560" r="9" fill="var(--ink)"/>
+  <text x="280" y="565" text-anchor="start" font-size="13" font-weight="700" font-family="IBM Plex Mono, monospace" fill="var(--ink)">GND</text>
+  <line x1="248" y1="560" x2="234" y2="560" stroke="var(--ink)" stroke-width="1.5"/>
+  <text x="228" y="565" text-anchor="end" font-size="13" fill="var(--ink)">pull-down і «−» конденсатора</text>
+  <circle cx="458" cy="560" r="9" fill="var(--mute)"/>
+  <text x="440" y="565" text-anchor="end" font-size="13" font-weight="700" font-family="IBM Plex Mono, monospace" fill="var(--mute)">GND</text>
+  <line x1="472" y1="560" x2="486" y2="560" stroke="var(--mute)" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="492" y="565" text-anchor="start" font-size="13" fill="var(--mute)">або цей GND, він той самий</text>
+  <circle cx="262" cy="590" r="6" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <text x="280" y="594" text-anchor="start" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--mute)">VIN</text>
+  <circle cx="458" cy="590" r="9" fill="var(--esp)"/>
+  <text x="440" y="595" text-anchor="end" font-size="13" font-weight="700" font-family="IBM Plex Mono, monospace" fill="var(--esp)">3V3</text>
+  <line x1="472" y1="590" x2="486" y2="590" stroke="var(--esp)" stroke-width="1.5"/>
+  <text x="492" y="595" text-anchor="start" font-size="13" fill="var(--esp)">колектор оптопари, вивід 4</text>
+</svg>
+</div>
+<figcaption>Як рахувати від USB: у ряду з VIN перший пін VIN, другий GND, шостий D27. В іншому ряду перший 3V3, другий GND. EN — найвищий пін лівого ряду, біля антени. Кнопки EN і BOOT стоять біля USB; на деяких платах їхні місця поміняні.</figcaption>
+</figure>
+</div></section>
+
+<section class="band" style="border-top:1px solid var(--line)" id="zaraz"><div class="wrap">
+<h2 class="big">Зараз: без розв'язки</h2>
+<p>Так було підключено до переходу на оптопару (стара схема з README): зарядка через перетворювач 5 → 3,3 В подає напругу прямо на D27, а земля в них з ESP спільна.</p>
+<figure>
+<div class="scroll">
+<svg viewBox="0 0 960 440" role="img" aria-label="Поточна схема: зарядка 5 В, перетворювач на 3,3 В, вихід перетворювача прямо на D27 і спільна земля з ESP32. Коли живлення від UPS зникло, струм з D27 іде через захисний діод піна на лінію живлення чипа.">
+  <text x="350" y="40" text-anchor="middle" font-size="14" font-weight="700" fill="var(--hot)">шлях струму, коли UPS вимкнений, а зарядка вже працює</text>
+
+  <line x1="8" y1="240" x2="60" y2="240" stroke="var(--ink)" stroke-width="2"/>
+  <text x="8" y="230" font-size="12" fill="var(--mute)">~220 В</text>
+  <rect x="60" y="140" width="140" height="200" rx="10" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="130" y="236" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">Зарядка 5 В</text>
+  <text x="130" y="256" text-anchor="middle" font-size="12" fill="var(--mute)">розетка без UPS</text>
+  <text x="192" y="194" text-anchor="end" font-size="13" font-family="IBM Plex Mono, monospace" fill="var(--hot)">+5V</text>
+  <text x="192" y="294" text-anchor="end" font-size="13" font-family="IBM Plex Mono, monospace" fill="var(--ink)">GND</text>
+
+  <rect x="280" y="150" width="140" height="170" rx="10" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="350" y="240" text-anchor="middle" font-size="14" font-weight="700" fill="var(--ink)">5 → 3,3 В</text>
+  <text x="350" y="258" text-anchor="middle" font-size="12" fill="var(--mute)">перетворювач</text>
+  <text x="288" y="184" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--hot)">IN+</text>
+  <text x="288" y="306" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--ink)">IN−</text>
+  <text x="412" y="184" text-anchor="end" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--hot)">OUT+</text>
+  <text x="412" y="306" text-anchor="end" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--ink)">OUT−</text>
+
+  <line x1="200" y1="190" x2="280" y2="190" stroke="var(--hot)" stroke-width="3"/>
+  <line x1="200" y1="290" x2="280" y2="290" stroke="var(--ink)" stroke-width="2.5"/>
+  <line x1="420" y1="190" x2="600" y2="190" stroke="var(--hot)" stroke-width="3"/>
+  <text x="510" y="180" text-anchor="middle" font-size="12" fill="var(--hot)">3,3 В прямо на пін</text>
+  <polyline points="420,290 500,290 500,330 600,330" fill="none" stroke="var(--ink)" stroke-width="2.5"/>
+  <text x="550" y="322" text-anchor="middle" font-size="12" fill="var(--mute)">спільна земля</text>
+
+  <!-- ESP board with internals -->
+  <rect x="600" y="100" width="300" height="300" rx="10" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="750" y="390" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink)">ESP32 DevKit</text>
+  <text x="608" y="208" font-size="13" font-family="IBM Plex Mono, monospace" fill="var(--esp)">D27</text>
+  <text x="608" y="350" font-size="13" font-family="IBM Plex Mono, monospace" fill="var(--ink)">GND</text>
+
+  <line x1="600" y1="190" x2="680" y2="190" stroke="var(--hot)" stroke-width="3"/>
+  <line x1="680" y1="190" x2="680" y2="180" stroke="var(--hot)" stroke-width="3"/>
+  <polygon points="669,180 691,180 680,163" fill="var(--hot)"/>
+  <line x1="668" y1="162" x2="692" y2="162" stroke="var(--hot)" stroke-width="3"/>
+  <line x1="680" y1="162" x2="680" y2="150" stroke="var(--hot)" stroke-width="3"/>
+  <text x="700" y="178" font-size="12" fill="var(--hot)">захисний діод піна</text>
+  <polyline points="680,150 800,150 800,210" fill="none" stroke="var(--hot)" stroke-width="3"/>
+  <text x="690" y="140" font-size="12" font-weight="600" fill="var(--ink)">живлення чипа ≈ 2,7 В</text>
+  <line x1="800" y1="150" x2="890" y2="150" stroke="var(--mute)" stroke-width="2" stroke-dasharray="5 4"/>
+  <text x="890" y="124" text-anchor="end" font-size="12" fill="var(--mute)">від UPS: 0 В</text>
+
+  <rect x="730" y="210" width="140" height="80" rx="6" fill="var(--panel)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="800" y="246" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink)">чип ESP32</text>
+  <text x="800" y="264" text-anchor="middle" font-size="12" fill="var(--hot)">напівживий</text>
+  <polyline points="600,330 800,330 800,290" fill="none" stroke="var(--ink)" stroke-width="2"/>
+</svg>
+</div>
+<figcaption>Ймовірна причина зависання: світло повернулося раніше, ніж UPS. Зарядка через перетворювач подала 3,3 В на D27, захисний діод піна відкрився, і чип отримав близько 2,7 В. Потім, коли з'явилося нормальне живлення, напруга піднялася не з нуля, і чисте скидання не відбулося, аж до натискання EN.</figcaption>
+</figure>
+
+<h2 style="margin-top:28px">Порівняння</h2>
+<div class="scroll">
+<table>
+<thead><tr><th></th><th>Зараз</th><th>Реле</th><th>Оптопара</th></tr></thead>
+<tbody>
+<tr><td>Розв'язка від зарядки</td><td class="hot">немає, спільна земля</td><td>є</td><td>є</td></tr>
+<tr><td>Може підживити вимкнений чип</td><td class="hot">так</td><td>ні</td><td>ні</td></tr>
+<tr><td>Що між зарядкою і D27</td><td>перетворювач 5 → 3,3 В</td><td>контакт реле</td><td>світло всередині корпусу</td></tr>
+<tr><td>Звідки 3,3 В на D27</td><td>від зарядки</td><td>від 3V3 плати</td><td>від 3V3 плати</td></tr>
+<tr><td>Струм від зарядки</td><td>малий</td><td>~70–80 мА</td><td>~2–3,5 мА</td></tr>
+<tr><td>Механіка, клацання</td><td>ні</td><td>так</td><td>ні</td></tr>
+<tr><td>Пайка</td><td>майже немає</td><td>мінімум, гвинтові клеми</td><td>макетна плата або дроти</td></tr>
+<tr><td>Прошивка</td><td colspan="3">та сама: HIGH на D27 означає «світло є»</td></tr>
+</tbody>
+</table>
+</div>
+</div></section>
+
+<section class="band" id="rele" style="border-top:1px solid var(--line)"><div class="wrap">
+<h2 class="big">Варіант 1: реле</h2>
+<p>Модуль реле 5 В із Songle SRD-05VDC-SL-C. COM завжди посередині гвинтових клем; NO і NC визначте продзвонкою: без живлення з COM дзвониться NC.</p>
+<figure>
+<div class="scroll">
+<svg viewBox="0 0 960 480" role="img" aria-label="Зарядка живить котушку реле; контакт реле COM–NO з'єднує 3V3 і D27 плати ESP32; резистор 2,2 кОм з D27 на GND; конденсатор 10 мкФ з EN на GND за бажанням; між боком зарядки та боком ESP проходить межа розв'язки.">
+  <defs>
+    <marker id="dot" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7"><circle cx="5" cy="5" r="4" fill="var(--ink)"/></marker>
+  </defs>
+
+  <text x="470" y="30" text-anchor="middle" font-size="14" font-weight="700" fill="var(--hot)">межа розв'язки</text>
+  <text x="470" y="48" text-anchor="middle" font-size="12" fill="var(--mute)">жодного спільного дроту</text>
+  <text x="235" y="86" text-anchor="middle" font-size="13" fill="var(--mute)">бік зарядки</text>
+  <text x="705" y="86" text-anchor="middle" font-size="13" fill="var(--mute)">бік ESP</text>
+
+  <!-- mains in -->
+  <line x1="8" y1="250" x2="60" y2="250" stroke="var(--ink)" stroke-width="2"/>
+  <text x="8" y="240" font-size="12" fill="var(--mute)">~220 В</text>
+
+  <!-- charger -->
+  <rect x="60" y="150" width="140" height="200" rx="10" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="130" y="240" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">Зарядка 5 В</text>
+  <text x="130" y="260" text-anchor="middle" font-size="12" fill="var(--mute)">розетка без UPS</text>
+  <text x="192" y="204" text-anchor="end" font-size="13" font-family="IBM Plex Mono, monospace" fill="var(--hot)">+5V</text>
+  <text x="192" y="304" text-anchor="end" font-size="13" font-family="IBM Plex Mono, monospace" fill="var(--ink)">GND</text>
+
+  <!-- relay module -->
+  <rect x="330" y="110" width="260" height="290" rx="10" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="460" y="390" text-anchor="middle" font-size="12" fill="var(--mute)">модуль реле 5 В (Low Level Trigger)</text>
+  <text x="338" y="176" font-size="13" font-family="IBM Plex Mono, monospace" fill="var(--hot)">VCC</text>
+  <text x="338" y="246" font-size="13" font-family="IBM Plex Mono, monospace" fill="var(--ink)">IN</text>
+  <text x="338" y="316" font-size="13" font-family="IBM Plex Mono, monospace" fill="var(--ink)">GND</text>
+  <text x="582" y="172" text-anchor="end" font-size="13" font-family="IBM Plex Mono, monospace" fill="var(--esp)">COM</text>
+  <text x="582" y="242" text-anchor="end" font-size="13" font-family="IBM Plex Mono, monospace" fill="var(--esp)">NO</text>
+  <text x="582" y="312" text-anchor="end" font-size="13" font-family="IBM Plex Mono, monospace" fill="var(--mute)">NC</text>
+
+  <!-- coil (simplified) -->
+  <polyline points="330,180 405,180 405,200" fill="none" stroke="var(--hot)" stroke-width="2"/>
+  <rect x="385" y="200" width="40" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <line x1="385" y1="240" x2="425" y2="200" stroke="var(--ink)" stroke-width="1.5"/>
+  <polyline points="405,240 405,320 330,320" fill="none" stroke="var(--ink)" stroke-width="2"/>
+  <text x="412" y="292" font-size="12" fill="var(--mute)">котушка</text>
+
+  <!-- contacts -->
+  <polyline points="590,180 545,180" fill="none" stroke="var(--esp)" stroke-width="2"/>
+  <circle cx="545" cy="180" r="3.5" fill="var(--esp)"/>
+  <line x1="545" y1="180" x2="552" y2="246" stroke="var(--esp)" stroke-width="2.5"/>
+  <line x1="590" y1="250" x2="556" y2="250" stroke="var(--esp)" stroke-width="2"/>
+  <circle cx="553" cy="250" r="3.5" fill="none" stroke="var(--esp)" stroke-width="2"/>
+  <line x1="590" y1="320" x2="556" y2="320" stroke="var(--mute)" stroke-width="2"/>
+  <circle cx="553" cy="320" r="3.5" fill="none" stroke="var(--mute)" stroke-width="2"/>
+  <!-- mechanical link across the boundary -->
+  <line x1="425" y1="214" x2="547" y2="214" stroke="var(--mute)" stroke-width="1.5" stroke-dasharray="3 4"/>
+
+  <!-- charger -> module -->
+  <polyline points="200,200 260,200 260,180 330,180" fill="none" stroke="var(--hot)" stroke-width="2.5"/>
+  <polyline points="200,300 260,300 260,320 330,320" fill="none" stroke="var(--ink)" stroke-width="2.5"/>
+  <polyline points="330,250 290,250 290,320" fill="none" stroke="var(--ink)" stroke-width="2.5"/>
+  <circle cx="290" cy="320" r="4.5" fill="var(--ink)"/>
+  <text x="284" y="242" text-anchor="end" font-size="12" fill="var(--mute)">перемичка</text>
+  <text x="284" y="257" text-anchor="end" font-size="12" fill="var(--mute)">IN → GND</text>
+
+  <!-- NC unused -->
+  <text x="582" y="342" text-anchor="end" font-size="12" fill="var(--mute)">не підключати</text>
+
+  <!-- ESP32 -->
+  <rect x="770" y="110" width="170" height="320" rx="10" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="895" y="270" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)" transform="rotate(-90 895 270)">ESP32 DevKit</text>
+  <text x="780" y="184" font-size="13" font-family="IBM Plex Mono, monospace" fill="var(--esp)">3V3</text>
+  <text x="780" y="254" font-size="13" font-family="IBM Plex Mono, monospace" fill="var(--esp)">D27</text>
+  <text x="780" y="344" font-size="13" font-family="IBM Plex Mono, monospace" fill="var(--ink)">EN</text>
+  <text x="780" y="404" font-size="13" font-family="IBM Plex Mono, monospace" fill="var(--ink)">GND</text>
+
+  <!-- module -> ESP -->
+  <line x1="590" y1="180" x2="770" y2="180" stroke="var(--esp)" stroke-width="2.5"/>
+  <line x1="590" y1="250" x2="770" y2="250" stroke="var(--esp)" stroke-width="2.5"/>
+
+  <!-- pull-down 2.2k -->
+  <circle cx="690" cy="250" r="4.5" fill="var(--esp)"/>
+  <line x1="690" y1="250" x2="690" y2="290" stroke="var(--ink)" stroke-width="2"/>
+  <rect x="680" y="290" width="20" height="56" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <line x1="690" y1="346" x2="690" y2="400" stroke="var(--ink)" stroke-width="2"/>
+  <text x="672" y="322" text-anchor="end" font-size="13" font-weight="600" fill="var(--ink)">2,2 кОм</text>
+
+  <!-- EN cap (optional) -->
+  <polyline points="770,340 740,340 740,360" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="6 4"/>
+  <line x1="726" y1="360" x2="754" y2="360" stroke="var(--ink)" stroke-width="3"/>
+  <path d="M726 372 Q740 364 754 372" fill="none" stroke="var(--ink)" stroke-width="3"/>
+  <text x="757" y="356" font-size="12" font-weight="700" fill="var(--ink)">+</text>
+  <polyline points="740,368 740,400" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="740" y="430" text-anchor="middle" font-size="13" font-weight="600" fill="var(--ink)">10 мкФ</text>
+  <text x="740" y="446" text-anchor="middle" font-size="12" fill="var(--mute)">за бажанням</text>
+
+  <!-- ESP ground bus -->
+  <line x1="690" y1="400" x2="770" y2="400" stroke="var(--ink)" stroke-width="2.5"/>
+  <circle cx="740" cy="400" r="4.5" fill="var(--ink)"/>
+  <!-- isolation boundary, drawn on top -->
+  <line x1="470" y1="64" x2="470" y2="452" stroke="var(--hot)" stroke-width="2" stroke-dasharray="8 6"/>
+</svg>
+</div>
+<figcaption>Показано стан «світло є»: котушка під напругою, контакт COM–NO замкнений, на D27 приходить 3,3 В від самої плати. Світло зникає: зарядка гасне, реле відпускає, і резистор тягне D27 у LOW. Модуль спрощено: транзистор і світлодіоди на ньому не показано.</figcaption>
+</figure>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap cols">
+<div>
+<h2>З'єднання</h2>
+<table>
+<thead><tr><th>Звідки</th><th>Куди</th></tr></thead>
+<tbody>
+<tr><td>Зарядка <span class="pin hot">+5V</span></td><td>Модуль <span class="pin hot">VCC</span></td></tr>
+<tr><td>Зарядка <span class="pin">GND</span></td><td>Модуль <span class="pin">GND</span></td></tr>
+<tr><td>Модуль <span class="pin">IN</span></td><td>Модуль <span class="pin">GND</span> (перемичка)</td></tr>
+<tr><td>Модуль <span class="pin esp">COM</span></td><td>ESP <span class="pin esp">3V3</span></td></tr>
+<tr><td>Модуль <span class="pin esp">NO</span></td><td>ESP <span class="pin esp">D27</span></td></tr>
+<tr><td>Модуль <span class="pin">NC</span></td><td>нікуди</td></tr>
+<tr><td>Резистор 2,2 кОм</td><td>між <span class="pin">D27</span> і <span class="pin">GND</span> ESP</td></tr>
+<tr><td>Конденсатор 10 мкФ, «+»</td><td><span class="pin">EN</span>, а «−» (смужка) на <span class="pin">GND</span> ESP</td></tr>
+</tbody>
+</table>
+</div>
+<div>
+<h2>Що важливо</h2>
+<div class="warn"><strong>GND зарядки і GND ESP не з'єднувати.</strong> Інакше розв'язка зникає, і зарядка знову зможе підживлювати вимкнений чип.</div>
+<ul>
+<li><strong>Резистор 2,2 кОм</strong> (підійде від 2 до 2,7 кОм) дає через контакт ~1,5 мА. Інакше на контактах потужного реле при мікрострумах з часом утворюється плівка. Внутрішній pull-down при цьому лишається ввімкненим.</li>
+<li><strong>Конденсатор</strong> страхує від повільного наростання живлення від розрядженого UPS. Його можна додати пізніше, якщо сенсор колись знову не підніметься сам. Ставити плюсом до EN.</li>
+<li><strong>Прошивка без змін:</strong> <code>MAINS_PIN = 27</code>, <code>MAINS_PIN_PULLDOWN = true</code>, HIGH означає «світло є». Брязкіт контактів відфільтровує <code>DEBOUNCE_MS = 2000</code>.</li>
+<li>Котушка споживає ~70–80 мА від зарядки, і реле клацає лише тоді, коли світло зникає або з'являється.</li>
+</ul>
+</div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap cols">
+<div>
+<h2>Перевірка на столі</h2>
+<ol>
+<li>Під'єднати плату до ноутбука, відкрити серійний лог.</li>
+<li>Спершу подати живлення на зарядку (реле клацне), потім на плату. Плата має стартувати сама, без кнопки EN.</li>
+<li>Вимкнути зарядку: через ~2 с у лозі з'явиться подія «світла немає». Увімкнути: «світло є».</li>
+<li>Вимкнути все, потім повернути в зворотному порядку (спершу плата, потім зарядка) і перевірити, що плата знову стартує сама.</li>
+</ol>
+</div>
+<div>
+<h2>Деталі</h2>
+<table>
+<thead><tr><th>Що</th><th>Де</th></tr></thead>
+<tbody>
+<tr><td>Модуль реле 1 канал 5 В, Low Level Trigger</td><td><a href="https://radiopoint.com.ua/p3117605701-rele-kanal-dlya.html">Radiopoint</a></td></tr>
+<tr><td>Резистор 2,2 кОм, 0,25 Вт</td><td><a href="https://radiopoint.com.ua/p3117606445-rezistor-kom-025.html">Radiopoint</a></td></tr>
+<tr><td>Конденсатор 10 мкФ (від 16 В)</td><td><a href="https://radiopoint.com.ua/p2922872989-kondensator-elektroliticheskij-10mkf.html">Radiopoint</a></td></tr>
+<tr><td>Макетна плата 5×7 см, FR-4</td><td><a href="https://radiopoint.com.ua/p2887646972-plata-maketnaya-odnostoronnyaya.html">Radiopoint</a></td></tr>
+<tr><td>Клемник на плату, 2 контакти, 5,0 мм</td><td><a href="https://radiopoint.com.ua/p2974936194-klemmnik-pod-pajku.html">Radiopoint</a></td></tr>
+</tbody>
+</table>
+</div>
+</div></section>
+
+<section class="band" id="optopara" style="border-top:1px solid var(--line)"><div class="wrap">
+<h2 class="big">Варіант 2: оптопара PC817C</h2>
+<p>Усередині корпусу світлодіод і фототранзистор, між ними лише світло. Без механіки, безшумно, споживає від зарядки ~3 мА.</p>
+<figure>
+<div class="scroll">
+<svg viewBox="0 0 960 470" role="img" aria-label="Зарядка 5 В через резистор 1–1,2 кОм живить світлодіод оптопари PC817C (виводи 1 і 2); колектор фототранзистора (вивід 4) підключений до 3V3 ESP, емітер (вивід 3) до D27; резистор 2,2–10 кОм з D27 на GND; конденсатор 10 мкФ з EN на GND за бажанням; межа розв'язки проходить усередині оптопари.">
+  <text x="470" y="30" text-anchor="middle" font-size="14" font-weight="700" fill="var(--hot)">межа розв'язки</text>
+  <text x="470" y="48" text-anchor="middle" font-size="12" fill="var(--mute)">лише світло всередині корпусу</text>
+  <text x="235" y="86" text-anchor="middle" font-size="13" fill="var(--mute)">бік зарядки</text>
+  <text x="705" y="86" text-anchor="middle" font-size="13" fill="var(--mute)">бік ESP</text>
+
+  <line x1="8" y1="240" x2="60" y2="240" stroke="var(--ink)" stroke-width="2"/>
+  <text x="8" y="230" font-size="12" fill="var(--mute)">~220 В</text>
+  <rect x="60" y="140" width="140" height="200" rx="10" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="130" y="236" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">Зарядка 5 В</text>
+  <text x="130" y="256" text-anchor="middle" font-size="12" fill="var(--mute)">розетка без UPS</text>
+  <text x="192" y="194" text-anchor="end" font-size="13" font-family="IBM Plex Mono, monospace" fill="var(--hot)">+5V</text>
+  <text x="192" y="294" text-anchor="end" font-size="13" font-family="IBM Plex Mono, monospace" fill="var(--ink)">GND</text>
+
+  <!-- input resistor -->
+  <line x1="200" y1="190" x2="245" y2="190" stroke="var(--hot)" stroke-width="2.5"/>
+  <rect x="245" y="180" width="60" height="20" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <line x1="305" y1="190" x2="380" y2="190" stroke="var(--hot)" stroke-width="2.5"/>
+  <text x="275" y="170" text-anchor="middle" font-size="13" font-weight="600" fill="var(--ink)">1–1,2 кОм</text>
+  <line x1="200" y1="290" x2="380" y2="290" stroke="var(--ink)" stroke-width="2.5"/>
+
+  <!-- package -->
+  <rect x="380" y="130" width="180" height="220" rx="8" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <circle cx="396" cy="146" r="5" fill="var(--ink)"/>
+  <text x="470" y="372" text-anchor="middle" font-size="12" fill="var(--mute)">PC817C (DIP-4), вигляд зверху</text>
+  <text x="388" y="180" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--hot)">1 анод</text>
+  <text x="388" y="312" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--ink)">2 катод</text>
+  <text x="552" y="180" text-anchor="end" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--esp)">4 колектор</text>
+  <text x="552" y="312" text-anchor="end" font-size="12" font-family="IBM Plex Mono, monospace" fill="var(--esp)">3 емітер</text>
+
+  <!-- LED -->
+  <polyline points="380,190 430,190 430,222" fill="none" stroke="var(--hot)" stroke-width="2"/>
+  <polygon points="418,222 442,222 430,242" fill="var(--hot)" stroke="var(--hot)" stroke-width="1.5"/>
+  <line x1="418" y1="243" x2="442" y2="243" stroke="var(--hot)" stroke-width="2.5"/>
+  <polyline points="430,243 430,290 380,290" fill="none" stroke="var(--ink)" stroke-width="2"/>
+  <!-- light -->
+  <line x1="448" y1="224" x2="484" y2="224" stroke="var(--hot)" stroke-width="1.5"/>
+  <polygon points="484,219 494,224 484,229" fill="var(--hot)"/>
+  <line x1="448" y1="242" x2="484" y2="242" stroke="var(--hot)" stroke-width="1.5"/>
+  <polygon points="484,237 494,242 484,247" fill="var(--hot)"/>
+
+  <!-- phototransistor -->
+  <line x1="502" y1="208" x2="502" y2="258" stroke="var(--esp)" stroke-width="3"/>
+  <polyline points="502,220 525,204 525,190 560,190" fill="none" stroke="var(--esp)" stroke-width="2"/>
+  <polyline points="502,246 525,262 525,290 560,290" fill="none" stroke="var(--esp)" stroke-width="2"/>
+  <polygon points="525,262 513,261 519,252" fill="var(--esp)"/>
+
+  <!-- ESP32 -->
+  <rect x="770" y="110" width="170" height="320" rx="10" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="895" y="270" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)" transform="rotate(-90 895 270)">ESP32 DevKit</text>
+  <text x="780" y="194" font-size="13" font-family="IBM Plex Mono, monospace" fill="var(--esp)">3V3</text>
+  <text x="780" y="294" font-size="13" font-family="IBM Plex Mono, monospace" fill="var(--esp)">D27</text>
+  <text x="780" y="349" font-size="13" font-family="IBM Plex Mono, monospace" fill="var(--ink)">EN</text>
+  <text x="780" y="404" font-size="13" font-family="IBM Plex Mono, monospace" fill="var(--ink)">GND</text>
+
+  <line x1="560" y1="190" x2="770" y2="190" stroke="var(--esp)" stroke-width="2.5"/>
+  <line x1="560" y1="290" x2="770" y2="290" stroke="var(--esp)" stroke-width="2.5"/>
+
+  <!-- pull-down -->
+  <circle cx="690" cy="290" r="4.5" fill="var(--esp)"/>
+  <line x1="690" y1="290" x2="690" y2="312" stroke="var(--ink)" stroke-width="2"/>
+  <rect x="680" y="312" width="20" height="50" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <line x1="690" y1="362" x2="690" y2="400" stroke="var(--ink)" stroke-width="2"/>
+  <text x="672" y="342" text-anchor="end" font-size="13" font-weight="600" fill="var(--ink)">2,2–10 кОм</text>
+
+  <!-- EN cap (optional) -->
+  <polyline points="770,345 740,345 740,360" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="6 4"/>
+  <line x1="726" y1="360" x2="754" y2="360" stroke="var(--ink)" stroke-width="3"/>
+  <path d="M726 372 Q740 364 754 372" fill="none" stroke="var(--ink)" stroke-width="3"/>
+  <text x="757" y="356" font-size="12" font-weight="700" fill="var(--ink)">+</text>
+  <polyline points="740,368 740,400" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="740" y="430" text-anchor="middle" font-size="13" font-weight="600" fill="var(--ink)">10 мкФ</text>
+  <text x="740" y="446" text-anchor="middle" font-size="12" fill="var(--mute)">за бажанням</text>
+
+  <line x1="690" y1="400" x2="770" y2="400" stroke="var(--ink)" stroke-width="2.5"/>
+  <circle cx="740" cy="400" r="4.5" fill="var(--ink)"/>
+
+  <line x1="470" y1="64" x2="470" y2="420" stroke="var(--hot)" stroke-width="2" stroke-dasharray="8 6"/>
+</svg>
+</div>
+<figcaption>Показано стан «світло є»: через світлодіод тече ~3,2 мА, фототранзистор відкривається, і D27 отримує ~3,1 В від 3V3 плати. Світло зникає: зарядка гасне, світлодіод теж, і резистор тягне D27 у LOW.</figcaption>
+</figure>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap cols">
+<div>
+<h2>З'єднання</h2>
+<table>
+<thead><tr><th>Звідки</th><th>Куди</th></tr></thead>
+<tbody>
+<tr><td>Зарядка <span class="pin hot">+5V</span></td><td>резистор 1–1,2 кОм, далі вивід <span class="pin hot">1</span> (анод)</td></tr>
+<tr><td>Вивід <span class="pin">2</span> (катод)</td><td>Зарядка <span class="pin">GND</span></td></tr>
+<tr><td>Вивід <span class="pin esp">4</span> (колектор)</td><td>ESP <span class="pin esp">3V3</span></td></tr>
+<tr><td>Вивід <span class="pin esp">3</span> (емітер)</td><td>ESP <span class="pin esp">D27</span></td></tr>
+<tr><td>Резистор 2,2–10 кОм</td><td>між <span class="pin">D27</span> і <span class="pin">GND</span> ESP</td></tr>
+<tr><td>Конденсатор 10 мкФ, «+»</td><td><span class="pin">EN</span>, а «−» (смужка) на <span class="pin">GND</span> ESP</td></tr>
+</tbody>
+</table>
+</div>
+<div>
+<h2>Що важливо</h2>
+<ul>
+<li><strong>Вивід 1</strong> позначений крапкою або виїмкою на корпусі. Нумерація йде проти годинникової стрілки, якщо дивитися зверху: 1 і 2 з одного боку, 3 і 4 з іншого (4 навпроти 1).</li>
+<li><strong>Полярність світлодіода важлива.</strong> Якщо переплутати 1 і 2, оптопара просто не спрацює; 5 В вона витримає (зворотна напруга до 6 В).</li>
+<li><strong>Резистор на вході обов'язковий:</strong> без нього світлодіод згорить. 1 кОм дає ~3,8 мА, 1,2 кОм ~3,2 мА. Обидва варіанти з запасом.</li>
+<li><strong>Pull-down на D27:</strong> підійде і внутрішній ~45 кОм, але зовнішній 2,2–10 кОм надійніший на довгих дротах. Запас по струму в PC817C великий (коефіцієнт передачі 200–400 %), тож і 2,2 кОм він тягне без проблем.</li>
+<li>Оптопара ввімкнена за схемою, коли на D27 приходить HIGH, тож прошивку міняти не треба.</li>
+</ul>
+</div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap cols">
+<div>
+<h2>Перевірка</h2>
+<ol>
+<li>До підключення ESP: подати 5 В на вхід і поміряти мультиметром між виводами 4 і 3. Опір має бути малим (транзистор відкритий), а без 5 В великим.</li>
+<li>Далі як для реле: зарядка, потім плата; плата стартує сама; вимкнути зарядку, і через ~2 с у лозі подія «світла немає».</li>
+</ol>
+</div>
+<div>
+<h2>Деталі</h2>
+<table>
+<thead><tr><th>Що</th><th>Де</th></tr></thead>
+<tbody>
+<tr><td>Оптопара PC817C, DIP-4</td><td><a href="https://radiopoint.com.ua/p3025272061-optopara-pc817c.html">Radiopoint</a></td></tr>
+<tr><td>Резистор 1–1,2 кОм, 0,25 Вт</td><td>будь-який</td></tr>
+<tr><td>Резистор 2,2–10 кОм, 0,25 Вт</td><td><a href="https://radiopoint.com.ua/p3117606445-rezistor-kom-025.html">Radiopoint, 2,2 кОм</a></td></tr>
+</tbody>
+</table>
+</div>
+</div></section>
+
+</body>
+</html>
