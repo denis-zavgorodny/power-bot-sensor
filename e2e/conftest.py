@@ -26,3 +26,7 @@ def sensor_with_untrusted_server(b):
     b.part("led", parts.Led(pin=2))
     b.service("api", services.Https("10.0.2.1", ca=b.foreign_ca))
     b.network(internet=False)
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "slow: runs many minutes of emulated time (pytest -m 'not slow' skips it)")
