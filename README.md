@@ -145,8 +145,9 @@ on emulated time. They check that the state is reported with the API key after
 start, that an outage is reported once it has lasted 2 s and a shorter dip is
 not, that power coming back is reported, the 30 s heartbeat, the 2-4-8 s
 retries, the LED (on, a short blink every 2 s with the mains off, a slow
-blink while reports fail), and that a server whose certificate the firmware
-does not trust is refused and never gets the API key.
+blink while reports fail), that a server whose certificate the firmware
+does not trust is refused and never gets the API key, and that the board
+restarts when nothing was delivered for 15 minutes.
 
 The bench build never contains `include/secrets.h` or the real server's
 address: [include/bench_config.h](include/bench_config.h) gives it the bench's
@@ -160,9 +161,11 @@ python3 -m venv .venv
 .venv/bin/pytest e2e
 ```
 
-The first run builds the firmware and downloads the emulator; the ten tests
-take about two minutes. A failing test prints a timeline of what the
-firmware did and leaves its recording in `.esp-test-bench/reports/`.
+The first run builds the firmware and downloads the emulator; the ten quick
+tests take about a minute. The restart test runs 16 minutes of emulated time,
+about three minutes on a laptop, and is marked `slow`: `pytest e2e -m "not
+slow"` leaves it out. A failing test prints a timeline of what the firmware
+did and leaves its recording in `.esp-test-bench/reports/`.
 
 ## Checking it end to end
 
